@@ -34,6 +34,8 @@ Windows 10 and 11 can act as a Bluetooth speaker for your phone, but they don't 
 2. Put it wherever you like, for example in `Documents`, and run it.
 3. Windows may show "Windows protected your PC", because the exe isn't code-signed. Click **More info → Run anyway**.
 
+Some antivirus apps are suspicious of new apps that aren't code-signed and may flag the exe by mistake. The full source is here, and you can [build it yourself](#build-from-source).
+
 A gray or green phone icon appears in the notification area. It may be hidden behind the **^** arrow; drag it onto the taskbar to keep it visible.
 
 ## Using it
@@ -54,7 +56,7 @@ Right-click the tray icon:
 
 - **Phones:** every paired phone is listed. A check mark means it's connected. Its submenu has **Connect** / **Disconnect** and **Auto-connect**.
 - **Reconnect when in range:** checks every 15 seconds for phones with auto-connect that aren't connected, so your phone reconnects when you come back into the room. It's off by default because it keeps the PC's Bluetooth looking for the phone while it's away.
-- **Start with Windows:** runs the app when you sign in. If you move the exe, tick it again.
+- **Start with Windows:** runs the app when you sign in. **Exit** takes it out of startup until you open the app again, so deleting the exe leaves nothing behind. If you move the exe, the app updates its startup entry the next time it starts.
 - **Double-click the icon:** connects your auto-connect phones now.
 
 ### When does it connect by itself?
@@ -74,9 +76,9 @@ Right-click the tray icon:
 
 ## Uninstall
 
-1. Right-click the icon, untick **Start with Windows**, then click **Exit**.
+1. Right-click the icon and click **Exit**. This also takes it out of startup.
 2. Delete `PhoneAutoConnect.exe`.
-3. Optional: delete the settings key `HKEY_CURRENT_USER\Software\PhoneAutoConnect` in the Registry Editor.
+3. Optional: delete its settings, `HKEY_CURRENT_USER\Software\PhoneAutoConnect`, in the Registry Editor.
 
 ## How it works
 
