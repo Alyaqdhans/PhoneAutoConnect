@@ -11,4 +11,8 @@ set "WM=%WINDIR%\System32\WinMetadata"
   /r:"%FW%\System.Runtime.dll" /r:"%FW%\System.Runtime.InteropServices.WindowsRuntime.dll" ^
   /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
   PhoneAutoConnect.cs
-if errorlevel 1 (echo Build failed. If PhoneAutoConnect is running, exit it from its tray menu first.) else (echo Built PhoneAutoConnect.exe)
+if errorlevel 1 (
+  echo Build failed. If PhoneAutoConnect is running, exit it from its tray menu first.
+  exit /b 1
+)
+echo Built PhoneAutoConnect.exe

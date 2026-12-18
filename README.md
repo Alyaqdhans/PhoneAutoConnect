@@ -4,6 +4,8 @@
 
 <p align="center">Play your phone's audio through your Windows PC over Bluetooth, and have it reconnect by itself.</p>
 
+<p align="center"><a href="https://github.com/Alyaqdhans/PhoneAutoConnect/actions/workflows/build.yml"><img src="https://github.com/Alyaqdhans/PhoneAutoConnect/actions/workflows/build.yml/badge.svg" alt="Build status"></a></p>
+
 ---
 
 Windows 10 and 11 can act as a Bluetooth speaker for your phone, but they don't turn this on or give you any way to do it. PhoneAutoConnect is a small tray app that turns it on for every phone paired with your PC, so you can play music, videos or games on your phone and hear them through the PC's speakers or headphones. It also connects your phone automatically, so you don't have to reconnect from the phone every time.
@@ -42,17 +44,7 @@ A gray or green phone icon appears in the notification area. It may be hidden be
 
 Right-click the tray icon:
 
-```
-✓ Galaxy S23            ›   Disconnect
-                            ✓ Auto-connect
-  ───────────────────────
-  Reconnect when in range
-✓ Start with Windows
-  ───────────────────────
-  Bluetooth settings
-  ───────────────────────
-  Exit
-```
+<img src="docs/menu.png" width="249" alt="The tray menu in dark mode: a connected phone, Reconnect when in range, Start with Windows (ticked), Bluetooth settings and Exit, above the green tray icon">
 
 - **Phones:** every paired phone is listed. A check mark means it's connected. Its submenu has **Connect** / **Disconnect** and **Auto-connect**.
 - **Reconnect when in range:** checks every 15 seconds for phones with auto-connect that aren't connected, so your phone reconnects when you come back into the room. It's off by default because it keeps the PC's Bluetooth looking for the phone while it's away.
@@ -96,12 +88,19 @@ build.cmd
 
 This builds `PhoneAutoConnect.exe` from `PhoneAutoConnect.cs`. To change the icons, edit and run `make-icons.ps1`, then build again.
 
+From version 2.1.2 on, the exe in each release is built on GitHub's servers from this source by [GitHub Actions](.github/workflows/build.yml), with a signed record of where it came from. To check that a downloaded exe is exactly that build, use the [GitHub CLI](https://cli.github.com/):
+
+```
+gh attestation verify PhoneAutoConnect.exe --repo Alyaqdhans/PhoneAutoConnect
+```
+
 | File | What it is |
 |---|---|
 | `PhoneAutoConnect.cs` | The whole app |
 | `build.cmd` | Builds the exe with the Windows-included `csc.exe` |
 | `app.manifest` | Windows 10 compatibility, DPI awareness, visual styles |
 | `make-icons.ps1` | Draws `PhoneAutoConnect.ico` / `PhoneAutoConnect-off.ico` |
+| `.github/workflows/build.yml` | Builds the exe on GitHub for every change, and attaches it to a draft release for each version tag |
 
 ## License
 
