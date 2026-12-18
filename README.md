@@ -56,7 +56,7 @@ Right-click the tray icon:
 
 - **Phones:** every paired phone is listed. A check mark means it's connected. Its submenu has **Connect** / **Disconnect** and **Auto-connect**.
 - **Reconnect when in range:** checks every 15 seconds for phones with auto-connect that aren't connected, so your phone reconnects when you come back into the room. It's off by default because it keeps the PC's Bluetooth looking for the phone while it's away.
-- **Start with Windows:** runs the app when you sign in. **Exit** takes it out of startup until you open the app again, so deleting the exe leaves nothing behind. If you move the exe, the app updates its startup entry the next time it starts.
+- **Start with Windows:** runs the app when you sign in. Unticking it disables the startup entry the same way Task Manager does, so it shows there as Disabled. **Exit** removes the entry completely until you open the app again, so deleting the exe leaves nothing behind. If you move the exe, the app updates its startup entry the next time it starts.
 - **Double-click the icon:** connects your auto-connect phones now.
 
 ### When does it connect by itself?

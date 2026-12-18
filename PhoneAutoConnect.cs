@@ -33,8 +33,8 @@ using Windows.Media.Audio;
 [assembly: AssemblyProduct("PhoneAutoConnect")]
 [assembly: AssemblyCompany("Alyaqdhans")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Alyaqdhans. MIT License. https://github.com/Alyaqdhans/PhoneAutoConnect")]
-[assembly: AssemblyVersion("2.1.1.0")]
-[assembly: AssemblyFileVersion("2.1.1.0")]
+[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyFileVersion("2.1.2.0")]
 
 // A paired phone: a Bluetooth audio source this PC can receive from.
 class Phone
@@ -67,7 +67,7 @@ static class App
     static readonly object settingsLock = new object();
     static readonly HashSet<string> autoOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     static volatile bool reconnectInRange;
-    static bool startWithWindows;
+    static int startWithWindows = -1;     // -1 = never chosen (no startup entry), 0 = disabled, 1 = enabled
     static BluetoothLEAdvertisementWatcher watcher;
 
     static NotifyIcon tray;
@@ -88,8 +88,7 @@ static class App
         }
 
         bool firstRun = LoadSettings();
-        SaveSettings();                   // also stores values that older versions didn't have
-        UpdateRunEntry(false);            // adds back the startup entry that Exit removed, with the exe's current path
+        SyncStartupEntry(false);          // puts back the startup entry that Exit removed, with the exe's current path
 
         Application.EnableVisualStyles();
         ApplyMenuTheme();
@@ -414,7 +413,7 @@ static class App
         menu.MenuItems.Add("-");
         menu.MenuItems.Add(new MenuItem("Exit", (s, e) =>
         {
-            UpdateRunEntry(true);          // only here, not on sign-out or shutdown
+            SyncStartupEntry(true);        // only here, not on sign-out or shutdown
             Application.Exit();
         }));
     }
@@ -483,21 +482,23 @@ static class App
     }
 
     // ---------- start with Windows ----------
-    // The choice lives in the settings key. The Run entry exists only while the app is running (and through
-    // sign-out/shutdown): every start writes it with the exe's current path, and Exit removes it, so moving
-    // or deleting the exe leaves nothing stale behind.
+    // While the app runs, its Run entry exists (with the exe's current path) and is enabled or disabled the
+    // way Task Manager's Startup tab does it, with a StartupApproved mark, so it shows there as Enabled or
+    // Disabled. Only Exit removes the entry; the choice stays in the settings and the next start puts the
+    // entry back, so moving or deleting the exe leaves nothing stale. The entry is first created when the
+    // user ticks the option, so a first run touches no startup keys.
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
-    static bool RunEntryExists()
+    static string RunValue()
     {
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
-            return k != null && !string.IsNullOrEmpty(k.GetValue(AppName) as string);
+            return k == null ? null : k.GetValue(AppName) as string;
     }
 
-    // Task Manager's Startup tab marks an entry it disabled with an odd first byte.
-    static bool DisabledInTaskManager()
+    // No mark means enabled; Task Manager marks a disabled entry with an odd first byte.
+    static bool MarkedDisabled()
     {
         using (var k = Registry.CurrentUser.OpenSubKey(ApprovedKey))
         {
@@ -508,45 +509,56 @@ static class App
 
     static bool StartsWithWindows()
     {
-        return startWithWindows && !DisabledInTaskManager();
+        return RunValue() != null && !MarkedDisabled();     // read live, so Task Manager changes show
     }
 
+    // Menu: enables or disables the entry; it stays listed in Task Manager.
     static void SetStartWithWindows(bool on)
     {
-        startWithWindows = on;
+        startWithWindows = on ? 1 : 0;
         SaveSettings();
-        WriteRunEntry(on);
+        WriteEntry(true, on);
     }
 
-    // At start (exiting = false) and on Exit (exiting = true). A Task Manager disable counts as turning it off.
-    static void UpdateRunEntry(bool exiting)
+    // At start (exiting = false) and on Exit (exiting = true).
+    static void SyncStartupEntry(bool exiting)
     {
-        if (startWithWindows && DisabledInTaskManager()) { startWithWindows = false; SaveSettings(); }
-        WriteRunEntry(startWithWindows && !exiting);
+        if (RunValue() != null) startWithWindows = MarkedDisabled() ? 0 : 1;   // the entry, if any, is current
+        SaveSettings();
+        if (startWithWindows >= 0) WriteEntry(!exiting, startWithWindows == 1);
     }
 
-    // Opens the keys for writing only when something changes.
-    static void WriteRunEntry(bool on)
+    // Writes only what differs, so an unchanged entry is never opened for writing.
+    static void WriteEntry(bool exists, bool enabled)
     {
         try
         {
-            string want = on ? "\"" + Application.ExecutablePath + "\"" : null;
-            string have;
-            using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
-                have = k == null ? null : k.GetValue(AppName) as string;
-            if (!string.Equals(want, have, StringComparison.OrdinalIgnoreCase))
+            string want = exists ? "\"" + Application.ExecutablePath + "\"" : null;
+            if (!string.Equals(want, RunValue(), StringComparison.OrdinalIgnoreCase))
                 using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (on) k.SetValue(AppName, want);
+                    if (exists) k.SetValue(AppName, want);
                     else k.DeleteValue(AppName, false);
                 }
 
-            bool marked;
+            bool hasMark;
             using (var k = Registry.CurrentUser.OpenSubKey(ApprovedKey))
-                marked = k != null && k.GetValue(AppName) != null;
-            if (marked)
-                using (var k = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
-                    k.DeleteValue(AppName, false);                              // clear Task Manager's mark
+                hasMark = k != null && k.GetValue(AppName) != null;
+            bool disabled = MarkedDisabled();
+            bool change = exists ? enabled == disabled : hasMark;
+            if (!change) return;
+
+            using (var k = Registry.CurrentUser.CreateSubKey(ApprovedKey))
+            {
+                if (exists && !enabled)
+                {
+                    var b = new byte[12];                       // 03 00 00 00 + when, as Task Manager writes it
+                    b[0] = 3;
+                    BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(b, 4);
+                    k.SetValue(AppName, b, RegistryValueKind.Binary);
+                }
+                else k.DeleteValue(AppName, false);
+            }
         }
         catch { }
     }
@@ -564,7 +576,7 @@ static class App
         using (var k = Registry.CurrentUser.OpenSubKey(SettingsKey))
         {
             object sw = k == null ? null : k.GetValue("StartWithWindows");
-            startWithWindows = sw is int ? (int)sw == 1 : RunEntryExists();   // versions before 2.1.1 kept only the Run entry
+            startWithWindows = sw is int ? (int)sw : -1;
             if (k == null) return true;
             reconnectInRange = (k.GetValue("ReconnectInRange") as int? ?? 0) == 1;
             string off = k.GetValue("AutoConnectOff") as string ?? "";
@@ -582,7 +594,7 @@ static class App
                 using (var k = Registry.CurrentUser.CreateSubKey(SettingsKey))
                 {
                     k.SetValue("ReconnectInRange", reconnectInRange ? 1 : 0, RegistryValueKind.DWord);
-                    k.SetValue("StartWithWindows", startWithWindows ? 1 : 0, RegistryValueKind.DWord);
+                    if (startWithWindows >= 0) k.SetValue("StartWithWindows", startWithWindows, RegistryValueKind.DWord);
                     k.SetValue("AutoConnectOff", string.Join(",", autoOff), RegistryValueKind.String);
                 }
             }
