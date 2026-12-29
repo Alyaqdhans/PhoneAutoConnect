@@ -23,18 +23,20 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Media.Audio;
+using Windows.Media.Devices;
 
 [assembly: AssemblyTitle("PhoneAutoConnect")]
 [assembly: AssemblyDescription("Plays your phone's audio through this PC over Bluetooth and reconnects it automatically")]
 [assembly: AssemblyProduct("PhoneAutoConnect")]
 [assembly: AssemblyCompany("Alyaqdhans")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Alyaqdhans. MIT License. https://github.com/Alyaqdhans/PhoneAutoConnect")]
-[assembly: AssemblyVersion("2.1.2.0")]
-[assembly: AssemblyFileVersion("2.1.2.0")]
+[assembly: AssemblyVersion("2.1.3.0")]
+[assembly: AssemblyFileVersion("2.1.3.0")]
 
 // A paired phone: a Bluetooth audio source this PC can receive from.
 class Phone
@@ -52,6 +54,8 @@ class Phone
     public int QuickRetries;
     public DateTime OpenedAt = DateTime.MinValue;
     public DateTime ClosedAt = DateTime.MinValue;
+    public DateTime LostAt = DateTime.MinValue;    // closed by Windows or the phone, not by this app
+    public DateTime LastReopen = DateTime.MinValue;
     public DateTime LastAttempt = DateTime.MinValue;
     public DateTime LastAdvert = DateTime.MinValue;
 }
@@ -100,6 +104,14 @@ static class App
             if (e.Mode != PowerModes.Resume) return;
             ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(5000); ConnectAuto(false); });
         };
+        try
+        {
+            MediaDevice.DefaultAudioRenderDeviceChanged += (s, e) =>
+            {
+                if (e.Role == AudioDeviceRole.Default) OnOutputChanged();
+            };
+        }
+        catch { }
 
         var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + AppName + ".Show");
         StartThread(() => { while (true) { show.WaitOne(); Notify("Already running. Right-click this icon for options."); } });
@@ -292,9 +304,52 @@ static class App
     {
         var now = DateTime.Now;
         p.ClosedAt = now;
+        p.LostAt = now;
+        if ((now - lastOutputChange).TotalSeconds < 5) { ReconnectAfterOutputChange(p); return; }
         bool droppedNewConnection = p.OpenedByApp && !p.Held && (now - p.OpenedAt).TotalSeconds <= 6;
         if (!droppedNewConnection || ++p.QuickRetries > 2) { p.QuickRetries = 0; return; }
         ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(3000); Connect(p, true); });
+    }
+
+    // When the default output changes, Windows sometimes closes a phone's audio connection instead of
+    // moving it (seen when wired headphones were plugged in; unplugging them moved the audio). A phone
+    // whose connection closes within 5 s of an output change, in either order, gets a new connection,
+    // the same as Disconnect + Connect in the menu. Connections that stay open are left alone.
+    static DateTime lastOutputChange = DateTime.MinValue;
+
+    static void OnOutputChanged()
+    {
+        var now = DateTime.Now;
+        lastOutputChange = now;
+        foreach (var p in Snapshot())
+            if (!p.IsOpen && (now - p.LostAt).TotalSeconds < 5) ReconnectAfterOutputChange(p);
+    }
+
+    static void ReconnectAfterOutputChange(Phone p)
+    {
+        var now = DateTime.Now;
+        if ((now - p.LastReopen).TotalSeconds < 5) return;
+        p.LastReopen = now;
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            Thread.Sleep(1500);                      // let Windows finish switching outputs
+            if (p.IsOpen || !LinkUp(p)) return;      // back already, or the phone left / was disconnected on the phone
+            Run(p, () => Drop(p));
+            Connect(p, true);
+        });
+    }
+
+    // Whether the phone's Bluetooth link is up. The calls (hands-free) link keeps it up when only the
+    // audio was closed; a disconnect on the phone or Bluetooth turned off takes it down.
+    static bool LinkUp(Phone p)
+    {
+        if (p.Address == 0) return true;
+        try
+        {
+            using (var d = Wait(BluetoothDevice.FromBluetoothAddressAsync(p.Address)))
+                return d != null && d.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        }
+        catch { return true; }
     }
 
     // ---------- listening for phones turning Bluetooth on ----------
